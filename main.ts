@@ -51,6 +51,30 @@ if (match[1] === '0') {
   console.error('POST.json: warning: placeholder status id 0 — replace with the real post before submitting');
 }
 
+// X status ids are snowflakes: the top bits encode the creation time as
+// milliseconds since the Twitter epoch (1288834974657). Decoding the id lets
+// us reject a post made outside the contest window without any network call.
+// The placeholder id 0 has no meaningful timestamp, so it keeps the warning
+// behaviour above and skips this check.
+const TWITTER_EPOCH_MS = 1288834974657n;
+const WINDOW_START_MS = Date.parse('2026-12-24T01:28:14Z');
+const WINDOW_END_MS = Date.parse('2026-12-27T01:30:00Z');
+
+let postTimeIso: string | null = null;
+if (match[1] !== '0') {
+  const postTimeMs = Number((BigInt(match[1]) >> 22n) + TWITTER_EPOCH_MS);
+  postTimeIso = new Date(postTimeMs).toISOString();
+  if (postTimeMs < WINDOW_START_MS || postTimeMs > WINDOW_END_MS) {
+    fail(
+      `post ${match[1]} was created at ${postTimeIso}, outside the contest ` +
+        `window 2026-12-24T01:28:14Z to 2026-12-27T01:30:00Z`,
+    );
+  }
+}
+
 mkdirSync(OUTPUT_DIR, { recursive: true });
 writeFileSync(join(OUTPUT_DIR, 'POST.json'), raw!);
-console.log(`POST.json copied to ${join(OUTPUT_DIR, 'POST.json')}: ${url}`);
+console.log(
+  `POST.json copied to ${join(OUTPUT_DIR, 'POST.json')}: ${url}` +
+    (postTimeIso ? ` (post created ${postTimeIso} UTC, inside contest window)` : ''),
+);
